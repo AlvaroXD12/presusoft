@@ -1,0 +1,265 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+}
+
+enum ComplexityLevel {
+  VERY_LOW
+  LOW
+  MEDIUM
+  HIGH
+  VERY_HIGH
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum UrgencyLevel {
+  NORMAL
+  URGENT
+  VERY_URGENT
+}
+
+enum DurationUnit {
+  WEEKS
+  MONTHS
+}
+
+enum Currency {
+  USD
+  EUR
+  MXN
+  COP
+  ARS
+}
+
+enum SeniorityLevel {
+  JUNIOR
+  MID
+  SENIOR
+  LEAD
+}
+
+enum PricingModel {
+  FREE
+  FREE_TIER
+  PER_USER
+  PER_INSTANCE
+  USAGE_BASED
+  ANNUAL
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  passwordHash  String?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  accounts      Account[]
+  sessions      Session[]
+  quotes        Quote[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Quote {
+  id                    String        @id @default(cuid())
+  userId                String
+  clientName            String
+  projectName           String
+  description           String?       @db.Text
+  projectType           String?
+  currency              Currency      @default(USD)
+  durationValue         Int?
+  durationUnit          DurationUnit?
+  complexityLevel       ComplexityLevel @default(MEDIUM)
+  riskLevel             RiskLevel     @default(MEDIUM)
+  urgencyLevel          UrgencyLevel  @default(NORMAL)
+  estimatedHours        Float?
+  
+  subtotalDevelopment   Float         @default(0)
+  subtotalInfrastructure Float        @default(0)
+  subtotalLicenses      Float         @default(0)
+  subtotalManagement    Float         @default(0)
+  subtotalQa            Float         @default(0)
+  contingencyPercent    Float         @default(10)
+  contingencyAmount     Float         @default(0)
+  marginPercent         Float         @default(20)
+  marginAmount          Float         @default(0)
+  totalAmount           Float         @default(0)
+  
+  status                QuoteStatus   @default(DRAFT)
+  observations         String?       @db.Text
+  assumptions          String?       @db.Text
+  exclusions            String?       @db.Text
+  
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items                QuoteItem[]
+  teamMembers          QuoteTeamMember[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("quotes")
+}
+
+model QuoteItem {
+  id              String   @id @default(cuid())
+  quoteId         String
+  componentId     String?
+  name            String
+  description     String?
+  category        String?
+  quantity        Int      @default(1)
+  months          Int      @default(1)
+  monthlyCost     Float    @default(0)
+  annualCost      Float    @default(0)
+  usageCost       Float    @default(0)
+  subtotal        Float    @default(0)
+  isOpenSource    Boolean  @default(false)
+  
+  quote           Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId])
+  @@map("quote_items")
+}
+
+model QuoteTeamMember {
+  id              String        @id @default(cuid())
+  quoteId         String
+  roleId          String
+  roleName        String
+  seniority       SeniorityLevel @default(MID)
+  peopleCount     Int           @default(1)
+  hoursPerWeek    Float         @default(40)
+  durationWeeks   Int           @default(4)
+  hourlyRate      Float         @default(0)
+  monthlyRate     Float         @default(0)
+  subtotal        Float         @default(0)
+  
+  quote           Quote        @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId])
+  @@map("quote_team_members")
+}
+
+model TechCategory {
+  id        String          @id @default(cuid())
+  name      String          @unique
+  slug      String          @unique
+  icon      String?
+  sortOrder Int            @default(0)
+  components TechComponent[]
+  
+  @@map("tech_categories")
+}
+
+model TechComponent {
+  id                    String          @id @default(cuid())
+  categoryId            String
+  name                  String
+  description           String?         @db.Text
+  isOpenSource          Boolean         @default(false)
+  licenseType           String?
+  pricingModel          PricingModel   @default(FREE)
+  monthlyCost           Float           @default(0)
+  annualCost            Float           @default(0)
+  usageCost             Float           @default(0)
+  provider              String?
+  implementationComplexity ComplexityLevel @default(MEDIUM)
+  recommendation        String?
+  isRecommended         Boolean         @default(false)
+  isActive              Boolean         @default(true)
+  
+  category              TechCategory    @relation(fields: [categoryId], references: [id])
+  
+  @@index([categoryId])
+  @@map("tech_components")
+}
+
+model Role {
+  id                 String        @id @default(cuid())
+  name               String        @unique
+  description        String?
+  seniority          SeniorityLevel @default(MID)
+  hourlyRate         Float         @default(0)
+  monthlyRate        Float         @default(0)
+  productivityFactor Float         @default(1.0)
+  isDefault          Boolean       @default(false)
+  
+  @@map("roles")
+}
+
+model Template {
+  id                  String   @id @default(cuid())
+  name                String   @unique
+  slug                String   @unique
+  description         String?  @db.Text
+  projectType         String
+  baseHours           Float    @default(0)
+  minBudget           Float    @default(0)
+  maxBudget           Float    @default(0)
+  suggestedComplexity ComplexityLevel @default(MEDIUM)
+  suggestedStackSummary String? @db.Text
+  features            String?  @db.Text
+  isActive            Boolean  @default(true)
+  useCount            Int      @default(0)
+  
+  @@map("templates")
+}
